@@ -1,0 +1,28 @@
+# Questa / ModelSim generated files
+work/
+transcript
+*.wlf
+*.vstf
+*.ucdb
+
+# Quartus generated directories
+db/
+incremental_db/
+output_files/
+simulation/
+
+# Python generated files
+__pycache__/
+*.pyc
+.venv/
+
+# Temporary and backup files
+*.tmp
+*.bak
+
+# Operating system files
+Thumbs.db
+.DS_Store
+
+# Compilation and simulation build artifacts
+build/
