@@ -12,31 +12,47 @@ MEng, Communications & Signal Processing - Western University | [LinkedIn](https
 
 ---
 
+## How to Run
+
+### Prerequisites
+
+- Python 3
+- Siemens Questa (verified using Questa Altera Starter FPGA Edition 2025.2)
+- Questa executables (`vlib`, `vlog`, and `vsim`) available on the system PATH
+
+All commands should be executed from the repository root directory.
+
+### Compile the RTL Design and Testbenches
+
+```bash
+python "RTL Design/Scripts/compile.py"
+```
+
+### Run the Complete Nine-Test Regression
+
+```bash
+python "RTL Design/Scripts/simulate.py" --test all --seed 1
+```
+
+### Run MATLAB-to-RTL Bit-Equivalence Verification
+
+```bash
+python "RTL Design/Scripts/simulate.py" --test decimator_golden --seed 1
+```
+
+### View Available Simulation Targets
+
+```bash
+python "RTL Design/Scripts/simulate.py" --help
+```
+
+**Note:** The simulation script automatically compiles the RTL design before executing the selected testbench(es). Simulation logs and generated files are stored in `RTL Design/build/`. MATLAB is not required to reproduce the RTL verification results, as the reference coefficients and golden vectors are included in the repository.
+
+---
+
 ## Overview 
 
-This repository contains the digital design development of the **Type-I Polyphase FIR Decimator** present in the high-speed mixed-signal pipeline shown in Figure 1. Prior to RTL implementation, system-level analysis was done in MATLAB to establish a golden reference model and determine the fixed-point bit widths:
-
-1. **Input Signal (x):** Q8.0 `(8-bit signed output from the ADC Encoder)`
-
-2. **Filter Coefficients (h):** Q1.15
-
-3. **Product (x.h):** Q9.15 (widens to Q10.15 in RTL after the symmetry-based pre-adder)
-
-4. **Accumulator (Product):** Q11.15 `(includes 1 guard/headroom bit to prevent overflow)`
-
-**Note:** All Q-formats follow signed two's-complement notation where the integer bit count includes the sign bit (e.g., `Q1.15` represents a 16-bit signed word with 1 sign bit and 15 fractional bits). 
-
-The MATLAB golden reference and mixed-signal system analysis can be found in the  [System-Integration-ADC-Polyphase-Decimation-Filter](https://github.com/DamiProject/System-Integration-ADC-Polyphase-Decimation-Filter) repository.
-
-<p align="center">
-<img width="622" height="271" alt="ADC" src="https://github.com/user-attachments/assets/60790275-6ecc-45c1-9c09-52f8eb0f79c0" /><br><strong>Figure 1: Complete Mixed-Signal Chain Including The Polyphase FIR Decimator.</strong></p>
-
-
 The implementation follows a complete FPGA design flow, taking the RTL design through synthesis, place-and-route, static timing analysis (STA), and bitstream generation.
-
-## RTL Design and Verification (SystemVerilog)
-
-The role of this decimator is to convert the high-speed mixed-signal pipeline into a multirate pipeline by downsampling the **10 GS/s ADC output** to **2.5 GS/s**, effectively reducing the mixed-signal pipeline's sampling rate. To meet this high-speed throughput and polyphase requirement, the RTL design architecture combines polyphase decomposition with super-sample rate (SSR) parallel processing to process multiple input samples per clock cycle. RTL verification uses a self-checking testbench paradigm to achieve functional verification across every module comprising the decimator and ensure exact bit-true matching against the MATLAB golden reference model. Figure 2 shows the RTL design datapath of the polyphase decimator.
 
 ### RTL Design Architecture Parameters
 
@@ -56,10 +72,46 @@ The role of this decimator is to convert the high-speed mixed-signal pipeline in
 
 8. **FIR Type:** Type-I odd, symmetric
 
+### System-Level Design & Analysis 
+This repository contains the digital design development of the **Type-I Polyphase FIR Decimator** present in the high-speed mixed-signal pipeline shown in Figure 1. Prior to RTL implementation, system-level analysis was done in MATLAB to establish a golden reference model and determine the fixed-point bit widths:
+
+1. **Input Signal (x):** Q8.0 `(8-bit signed output from the ADC Encoder)`
+
+2. **Filter Coefficients (h):** Q1.15
+
+3. **Product (x.h):** Q9.15 (widens to Q10.15 in RTL after the symmetry-based pre-adder)
+
+4. **Accumulator (Product):** Q11.15 `(includes 1 guard/headroom bit to prevent overflow)`
+
+**Note:** All Q-formats follow signed two's-complement notation where the integer bit count includes the sign bit (e.g., `Q1.15` represents a 16-bit signed word with 1 sign bit and 15 fractional bits). 
+
+The MATLAB golden reference and mixed-signal system analysis can be found in the  [System-Integration-ADC-Polyphase-Decimation-Filter](https://github.com/DamiProject/System-Integration-ADC-Polyphase-Decimation-Filter) repository.
 
 <p align="center">
-<img width="456" height="819" alt="RTL_Design_Architecture" src="https://github.com/user-attachments/assets/184e3fa8-aba4-4603-bc7c-d4b636d2bb09" /><br><strong>Figure 2: Complete Polyphase FIR Decimator RTL Datapath.</strong></p>
+<img width="622" height="271" alt="ADC" src="https://github.com/user-attachments/assets/60790275-6ecc-45c1-9c09-52f8eb0f79c0" /><br><strong>Figure 1: Complete Mixed-Signal Chain Including The Polyphase FIR Decimator.</strong></p>
 
+### End-to-End Functional & Bit Equivalence Verification Results
+
+The results below show a successful migration of the MATLAB fixed-point polyphase FIR decimator to a functionally verified SystemVerilog RTL implementation.
+
+- **End-to-End Functional Verification Results:** The Questa Altera RTL simulation waveform in Figure 2 verifies the decimator's latency, throughput, and multirate behavior against the MATLAB golden reference model. Following reset deassertion (`rst = 0`) and input valid assertion (`in_valid = 1`), `out_valid` asserts on the fourth clock cycle, showing the pipeline filling across the first 4 cycles (with `adc_samples_processed` stepping `64 → 128 → 192 → 256`). Once the pipeline is filled, the design produces 5 consecutive valid sets of 16 parallel 26-bit decimated outputs (`Decimated_Output[0:15]`) across the displayed window. On each subsequent clock edge, `adc_samples_processed` increments by **64** (`256 → 320 → 384 → 448 → 512`) while `data_checks` increments by **16** (`16 → 32 → 48 → 64 → 80`), confirming the intended decimation factor of **4** and an initiation interval of **1 clock cycle**.
+
+<p align="center">
+<img width="1806" height="861" alt="image" src="https://github.com/user-attachments/assets/9a204269-176c-46c9-b698-21f24891c01d" /><br><strong>Figure 2: Questa Altera RTL Simulation Waveform Showing End-to-End Functional Verification.</strong></p>
+
+- **Bit Equivalence Verification Results:** The complete end-to-end simulation processed 131,072 MATLAB-generated ADC samples and performed 32,768 bit-exact comparisons against the MATLAB golden reference, with zero numerical mismatches and no missing, extra or unknown output samples.
+
+<p align="center">
+<img width="946" height="260" alt="image" src="https://github.com/user-attachments/assets/2b91cc0c-2f7d-470d-859f-d2298e638ea3" /><br><strong>Figure 3: End-to-End MATLAB-TO-RTL Bit-Equivalence Verification Summary.</strong></p>
+
+---
+
+## RTL Design and Verification (SystemVerilog)
+
+The role of this decimator is to convert the high-speed mixed-signal pipeline into a multirate pipeline by downsampling the **10 GS/s ADC output** to **2.5 GS/s**, effectively reducing the mixed-signal pipeline's sampling rate. To meet this high-speed throughput and polyphase requirement, the RTL design architecture combines polyphase decomposition with super-sample rate (SSR) parallel processing to process multiple input samples per clock cycle. RTL verification uses a self-checking testbench paradigm to achieve functional verification across every module comprising the decimator and ensure exact bit-true matching against the MATLAB golden reference model. Figure 4 shows the RTL design datapath of the polyphase decimator.
+
+<p align="center">
+<img width="456" height="819" alt="RTL_Design_Architecture" src="https://github.com/user-attachments/assets/472eb10d-f055-46c6-aa33-e77119f4a142" /><br><strong>Figure 4: Complete Polyphase FIR Decimator RTL Datapath.</strong></p>
 
 The subsequent sections detail each sub-module of the decimator architecture.
 
