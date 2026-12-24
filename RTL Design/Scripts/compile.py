@@ -4,35 +4,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
-# Resolve paths relative to this script, not the terminal's current directory.
-ROOT = Path(__file__).resolve().parent.parent
-
-# Source directories
-PACKAGES = ROOT / "Packages"
-STANDALONE = ROOT / "Input" / "Standalone"
-INTEGRATED = ROOT / "Input" / "Integrated"
-
-# SystemVerilog packages
-PACKAGE = PACKAGES / "dsp_decimator_pkg.sv"
-ARCHITECTURE_PACKAGE = PACKAGES / "dsp_architecture_pkg.sv"
-
-# Standalone RTL
-COMMUTATOR = STANDALONE / "Polyphase_Commutator.sv"
-DELAYLINE = STANDALONE / "Polyphase_Delay_Line.sv"
-
-# Integrated RTL
-INPUT_STAGE = INTEGRATED / "Polyphase_Input_Stage.sv"
-
-# Standalone testbenches
-TESTBENCH = STANDALONE / "TB_Polyphase_Commutator.sv"
-DELAYLINE_TESTBENCH = STANDALONE / "TB_Polyphase_Delay_Line.sv"
-
-# Integrated testbench
-INPUT_STAGE_TESTBENCH = INTEGRATED / "TB_Polyphase_Input_Stage.sv"
-
-# Generated compilation and simulation files
+# Resolve paths from the script, independent of the terminal directory.
+SCRIPTS = Path(__file__).resolve().parent
+ROOT = SCRIPTS.parent
 BUILD = ROOT / "build"
-
+DESIGN_FILELIST = SCRIPTS / "Design.f"
+TESTBENCH_FILELIST = SCRIPTS / "Testbench.f"
 
 
 def run_command(*args):
@@ -41,43 +18,49 @@ def run_command(*args):
     subprocess.run(args, cwd=BUILD, check=True)
 
 
+def validate_filelist(filelist):
+    """Check the ordered source paths, relative to the simulator build directory."""
+    if not filelist.is_file():
+        raise FileNotFoundError(f"Questa filelist not found: {filelist}")
+
+    sources = [
+        line.strip()
+        for line in filelist.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    if not sources:
+        raise ValueError(f"Questa filelist is empty: {filelist}")
+
+    for source in sources:
+        source_path = (BUILD / source).resolve()
+        if not source_path.is_file():
+            raise FileNotFoundError(f"SystemVerilog source not found: {source_path}")
+
+
 def main():
-    # Verify that the tools and the generated package are available.
     for tool in ("vlib", "vlog"):
         if shutil.which(tool) is None:
             raise FileNotFoundError(f"Questa executable not found: {tool}")
 
-    sources = (
-        PACKAGE,
-        ARCHITECTURE_PACKAGE,
-        COMMUTATOR,
-        DELAYLINE,
-        INPUT_STAGE,
-        TESTBENCH,
-        DELAYLINE_TESTBENCH,
-        INPUT_STAGE_TESTBENCH,
-    )
-    for source in sources:
-        if not source.is_file():
-            raise FileNotFoundError(f"SystemVerilog source not found: {source}")
+    validate_filelist(DESIGN_FILELIST)
+    validate_filelist(TESTBENCH_FILELIST)
 
-    # Keep compiler-generated files separate from source files.
     BUILD.mkdir(exist_ok=True)
-
-    # Create the Questa work library on the first run.
     if not (BUILD / "work").is_dir():
         run_command("vlib", "work")
 
-    # Compile packages before dependent modules and testbenches.
-    run_command("vlog", "-sv", "-work", "work", *(str(source) for source in sources))
-
-    # Reached only if both commands succeeded.
+    # Questa resolves the -f source paths from BUILD (the command's cwd).
+    run_command(
+        "vlog", "-sv", "-work", "work",
+        "-f", str(DESIGN_FILELIST),
+        "-f", str(TESTBENCH_FILELIST),
+    )
     print("\nSystemVerilog package & RTL compilation: PASS")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"\nSystemVerilog package compilation: FAIL\n{error}")
         raise SystemExit(1) from None

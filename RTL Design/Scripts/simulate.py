@@ -33,9 +33,41 @@ TESTBENCHES = {
         "marker": "DELAY_LINE_TEST"
     },
 
-    "inputstage": {
+    "pre_adder": {
+        "module": "work.TB_Polyphase_Pre_Adder",
+        "marker": "PRE_ADDER_TEST"
+    },
+
+    "input_stage": {
         "module": "work.TB_Polyphase_Input_Stage",
         "marker": "INPUT_STAGE_TEST"
+    },
+
+    "multiplier": {
+        "module": "work.TB_Polyphase_Multiplier",
+        "marker": "MULTIPLIER_TEST"
+    },
+
+    "product_stage": {
+        "module": "work.TB_Polyphase_Product_Stage",
+        "marker": "PRODUCT_STAGE_TEST"
+    },
+
+    "accumulator": {
+        "module": "work.TB_Polyphase_Accumulator",
+        "marker": "ACCUMULATOR_TEST"
+    },
+
+    "decimator": {
+        "module": "work.TB_Polyphase_Decimator",
+        "marker": "DECIMATOR_TEST"
+    },
+
+    "decimator_golden": {
+        "module": "work.TB_Polyphase_Decimator_Golden",
+        "marker": "DECIMATOR_GOLDEN_TEST",
+        # The full MATLAB record is substantially longer than directed tests.
+        "timeout": 600
     }
 }
 
@@ -77,7 +109,7 @@ def run_simulation(test_name, seed):
         stderr=subprocess.STDOUT,
         text=True,
         errors="replace",
-        timeout=60
+        timeout=test.get("timeout", 60)
     )
 
     # Display the simulation transcript.

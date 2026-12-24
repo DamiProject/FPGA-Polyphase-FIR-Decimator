@@ -1,0 +1,4 @@
+# Preserve verified SystemVerilog and MATLAB numerical handoff bytes.
+*.sv -text
+*.hex -text
+*.csv -text

@@ -1,0 +1,11 @@
+../Packages/dsp_decimator_pkg.sv
+../Packages/dsp_architecture_pkg.sv
+../Packages/dsp_coefficients_pkg.sv
+../Input/Standalone/Polyphase_Commutator.sv
+../Input/Standalone/Polyphase_Delay_Line.sv
+../Input/Integrated/Polyphase_Input_Stage.sv
+../Input/Standalone/Polyphase_Pre_Adder.sv
+../Product/Standalone/Polyphase_Multiplier.sv
+../Product/Integrated/Polyphase_Product_Stage.sv
+../Accumulator/Polyphase_Accumulator.sv
+../Top/Polyphase_Decimator.sv

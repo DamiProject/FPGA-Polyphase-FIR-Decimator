@@ -1,20 +1,17 @@
-// Integrate the verified commutator and delay-line modules.
-// No additional registers or arithmetic are introduced here.
+// Integrate the independently verified commutator, delay line and pre-adder.
+// No additional registers are introduced by this parent module.
 module polyphase_input_stage
     import dsp_decimator_pkg::*;
+    import dsp_architecture_pkg::preadd_t;
 #(
-    // Default to Candidate B. The parent propagates this
-    // same parameter value to both child instances.
+    // Propagate the same lane-count parameter to all child instances.
     parameter int INPUT_SAMPLES_PER_CYCLE =
         dsp_architecture_pkg::INPUT_SAMPLES_PER_CYCLE,
 
-    // Derive the interface dimension from the actual module
-    // parameter, including any override at instantiation.
     localparam int SAMPLES_PER_BRANCH =
         INPUT_SAMPLES_PER_CYCLE / DECIM_FACTOR
 )
 (
-    // Clock and control signals for the delay line.
     input wire clk,
     input wire rst,
     input wire in_valid,
@@ -23,14 +20,24 @@ module polyphase_input_stage
     input wire adc_sample_t adc_in
         [0:INPUT_SAMPLES_PER_CYCLE-1],
 
-    // Parallel input windows: branch, lane, sample position.
-    // Position 0 contains the newest sample for each window.
+    // Retain the original output for input-window verification.
+    // Position 0 contains the newest sample in each window.
     output wire adc_sample_t Input_Window
         [0:DECIM_FACTOR-1]
         [0:SAMPLES_PER_BRANCH-1]
         [0:BRANCH_TAPS-1],
 
-    // Indicates whether the current input windows are valid.
+    // Prepared samples for the future multiplication stage.
+    output wire preadd_t Preadd_02
+        [0:SAMPLES_PER_BRANCH-1][0:BRANCH_TAPS-1],
+    output wire preadd_t Preadd_1
+        [0:SAMPLES_PER_BRANCH-1][0:BRANCH_TAPS/2-1],
+    output wire preadd_t Preadd_3
+        [0:SAMPLES_PER_BRANCH-1][0:BRANCH_TAPS/2-1],
+    output wire adc_sample_t Centre_Sample
+        [0:SAMPLES_PER_BRANCH-1],
+
+    // Qualifies both Input_Window and the prepared sample outputs.
     output wire out_valid
 );
 
@@ -38,19 +45,18 @@ module polyphase_input_stage
     timeprecision 1ps;
 
     // =============================================
-    // INTERNAL COMBINATIONAL CONNECTION
+    // INTERNAL COMBINATIONAL CONNECTIONS
     // =============================================
-    // The commutator drives this net; the delay line reads it.
-    // Candidate B: 4 branches x 16 signed 8-bit samples.
     wire adc_sample_t phase_samples
         [0:DECIM_FACTOR-1]
         [0:SAMPLES_PER_BRANCH-1];
 
+    // Delay-line valid qualifies the pre-adder inputs.
+    wire window_valid;
+
     // =============================================
     // CHILD MODULE 1: POLYPHASE COMMUTATOR
     // =============================================
-    // Route the incoming ADC samples to their branches.
-    // No clock, reset or valid signals are needed here.
     polyphase_commutator #(
         .INPUT_SAMPLES_PER_CYCLE(INPUT_SAMPLES_PER_CYCLE)
     ) u_commutator (
@@ -61,9 +67,7 @@ module polyphase_input_stage
     // =============================================
     // CHILD MODULE 2: POLYPHASE DELAY LINE
     // =============================================
-    // Construct the parallel input windows using the incoming
-    // branch samples and the internally retained history.
-    // The child owns all history registers and valid logic.
+    // This child owns the history registers and reset qualification.
     polyphase_delay_line #(
         .INPUT_SAMPLES_PER_CYCLE(INPUT_SAMPLES_PER_CYCLE)
     ) u_delay_line (
@@ -72,7 +76,24 @@ module polyphase_input_stage
         .in_valid     (in_valid),
         .phase_in     (phase_samples),
         .Input_Window (Input_Window),
-        .out_valid    (out_valid)
+        .out_valid    (window_valid)
+    );
+
+    // =============================================
+    // CHILD MODULE 3: POLYPHASE PRE-ADDER
+    // =============================================
+    // No clock or reset: all pre-addition and valid propagation
+    // are combinational. Input_Window is also exposed above.
+    polyphase_pre_adder #(
+        .INPUT_SAMPLES_PER_CYCLE(INPUT_SAMPLES_PER_CYCLE)
+    ) u_pre_adder (
+        .in_valid      (window_valid),
+        .Input_Window  (Input_Window),
+        .Preadd_02     (Preadd_02),
+        .Preadd_1      (Preadd_1),
+        .Preadd_3      (Preadd_3),
+        .Centre_Sample (Centre_Sample),
+        .out_valid     (out_valid)
     );
 
 endmodule

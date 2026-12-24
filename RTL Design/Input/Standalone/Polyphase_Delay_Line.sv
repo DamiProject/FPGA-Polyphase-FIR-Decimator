@@ -8,7 +8,7 @@ module polyphase_delay_line
     // FPGA architecture baseline: Candidate B
     parameter int INPUT_SAMPLES_PER_CYCLE = 64,
 
-    // Number of simultaneous input samples per branch.
+    // Number of parallel input samples per branch.
     localparam int SAMPLES_PER_BRANCH =
         INPUT_SAMPLES_PER_CYCLE / DECIM_FACTOR
 )

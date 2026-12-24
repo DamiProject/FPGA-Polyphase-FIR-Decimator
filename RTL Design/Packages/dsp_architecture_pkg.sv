@@ -20,4 +20,67 @@ package dsp_architecture_pkg;
     localparam int WORKING_VECTOR_LENGTH =
         HISTORY_DEPTH + SAMPLES_PER_BRANCH;
 
+    // Full-precision signed sum of two ADC samples (Q9.0).
+    localparam int PREADD_WL = $bits(dsp_decimator_pkg::adc_sample_t) + 1;
+
+    // Shared signed types for the two ADC samples.
+    typedef logic signed [PREADD_WL-1:0] preadd_t;
+
+    // Full-precision symmetry-optimized multiplication (Q10.15).
+    localparam int SYM_PRODUCT_WL =
+        PREADD_WL + dsp_decimator_pkg::COEFF_WL;
+
+    // Shared signed type for symmetry-optimized Products.
+    typedef logic signed [SYM_PRODUCT_WL-1:0] sym_product_t;
+
+    // Accumulator inputs per lane: Product_02, Product_1, Product_3
+    // and Product_Centre. Phase 3 padding is already excluded.
+    localparam int ACC_PRODUCTS_PER_LANE =
+        dsp_decimator_pkg::BRANCH_TAPS +
+        2 * (dsp_decimator_pkg::BRANCH_TAPS / 2) + 1;
+    localparam int ACC_PRODUCTS_PER_VECTOR =
+        OUTPUT_SAMPLES_PER_CYCLE * ACC_PRODUCTS_PER_LANE;
+
+    // Balanced binary tree. Register after Levels 2, 4 and 6,
+    // then register the saturated Level 7 result on the fourth edge.
+    localparam int ACC_TREE_LEVELS = $clog2(ACC_PRODUCTS_PER_LANE);
+    localparam int ACC_PIPELINE_STAGES = 4;
+    localparam int ACC_INITIATION_INTERVAL = 1;
+
+    // Round up to retain an unpaired operand at Levels 2 and 3.
+    localparam int ACC_L1_COUNT = (ACC_PRODUCTS_PER_LANE + 1) / 2;
+    localparam int ACC_L2_COUNT = (ACC_L1_COUNT + 1) / 2;
+    localparam int ACC_L3_COUNT = (ACC_L2_COUNT + 1) / 2;
+    localparam int ACC_L4_COUNT = (ACC_L3_COUNT + 1) / 2;
+    localparam int ACC_L5_COUNT = (ACC_L4_COUNT + 1) / 2;
+    localparam int ACC_L6_COUNT = (ACC_L5_COUNT + 1) / 2;
+    localparam int ACC_L7_COUNT = (ACC_L6_COUNT + 1) / 2;
+
+    // Grow by one sign/integer bit per level. All levels retain
+    // the Product binary point, including forwarded operands.
+    localparam int ACC_TREE_FWL = dsp_decimator_pkg::PRODUCT_FWL;
+    localparam int ACC_L1_WL = SYM_PRODUCT_WL + 1;
+    localparam int ACC_L2_WL = ACC_L1_WL + 1;
+    localparam int ACC_L3_WL = ACC_L2_WL + 1;
+    localparam int ACC_L4_WL = ACC_L3_WL + 1;
+    localparam int ACC_L5_WL = ACC_L4_WL + 1;
+    localparam int ACC_L6_WL = ACC_L5_WL + 1;
+    localparam int ACC_L7_WL = ACC_L6_WL + 1;
+
+    // Signed partial sums through the full-precision Q17.15 result.
+    typedef logic signed [ACC_L1_WL-1:0] acc_l1_t;
+    typedef logic signed [ACC_L2_WL-1:0] acc_l2_t;
+    typedef logic signed [ACC_L3_WL-1:0] acc_l3_t;
+    typedef logic signed [ACC_L4_WL-1:0] acc_l4_t;
+    typedef logic signed [ACC_L5_WL-1:0] acc_l5_t;
+    typedef logic signed [ACC_L6_WL-1:0] acc_l6_t;
+    typedef logic signed [ACC_L7_WL-1:0] acc_l7_t;
+
+    // Final saturation uses the MATLAB-defined Q11.15 accum_t.
+    // Both limits are signed integer codes at the same binary point.
+    localparam dsp_decimator_pkg::accum_t ACC_SAT_MAX =
+        $signed({1'b0, {(dsp_decimator_pkg::ACC_WL-1){1'b1}}});
+    localparam dsp_decimator_pkg::accum_t ACC_SAT_MIN =
+        $signed({1'b1, {(dsp_decimator_pkg::ACC_WL-1){1'b0}}});
+
 endpackage : dsp_architecture_pkg

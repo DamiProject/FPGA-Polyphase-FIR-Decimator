@@ -4,6 +4,7 @@ transcript
 *.wlf
 *.vstf
 *.ucdb
+modelsim.ini
 
 # Quartus generated directories
 db/
