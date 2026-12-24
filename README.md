@@ -42,15 +42,20 @@ The role of this decimator is to convert the high-speed mixed-signal pipeline in
 
 1. **FPGA Clock Frequency:** 156.25 MHz (To be confirmed during synthesis and STA)
 
-2. **Input Samples Per Clock Cycle:** 64 Samples
+2. **Initiation Interval:** 1 clock cycle
 
-3. **Decimation Factor:** 4
+3. **Input Samples Per Clock Cycle:** 64 samples
 
-4. **Decimation Phase:** 3
+4. **Output Samples Per Clock Cycle:** 16 samples
 
-5. **Filter Coefficient Taps:** 243
+5. **Decimation Factor:** 4
 
-6. **FIR Type:** Type-I odd, symmetric
+6. **Decimation Phase:** 3
+
+7. **Filter Coefficient Taps:** 243
+
+8. **FIR Type:** Type-I odd, symmetric
+
 
 <p align="center">
 <img width="456" height="819" alt="RTL_Design_Architecture" src="https://github.com/user-attachments/assets/184e3fa8-aba4-4603-bc7c-d4b636d2bb09" /><br><strong>Figure 2: Complete Polyphase FIR Decimator RTL Datapath.</strong></p>
@@ -60,11 +65,11 @@ The subsequent sections detail each sub-module of the decimator architecture.
 
 ### Input-Stage Hierarchical Design and Verification 
 
-To ensure the input signal reaching the Multiply-Accumulate (MAC) Unit is as intended, a hierarchical design approach is utilized where the top-level module instantiates the commutator and parallel delay-line modules. Similarly, a top-level module testbench is used to drive stimulus into the instantiated modules for integration testing.
+To ensure the input signal reaching the Multiply-Accumulate (MAC) Unit is as intended, a hierarchical design approach is utilized where the top-level module instantiates the commutator, parallel delay-line, and pre-adder modules. Similarly, a top-level module testbench is used to drive stimulus into the instantiated modules for integration testing.
 
 - **Commutator Module:** A counter-clockwise commutator implements the decimator's polyphase decomposition, partitioning the incoming sample stream across polyphase branches while preserving the **flip-and-slide** indexing required for discrete convolution. With a decimation phase of **3**, polyphase branch 0 starts with sample `x[3]` (routing subsequent samples counter-clockwise to branches 3, 2, and 1). To verify functional behaviour, a standalone or top-level self-checking testbench drives the commutator through directed-random testing and ensures the sample indices and decimation phase in each polyphase branch match those in the golden reference model.
 
-- **Parallel Delay-Line Module:** This module stores, maintains, and distributes the polyphase input samples to the MAC unit using shift registers to capture historical samples from previous clock cycles, combining them with incoming parallel samples on the current clock cycle to make every filter tap window available simultaneously. To verify functional behaviour, a standalone or top-level self-checking testbench drives the delay line through directed-random testing and ensures the output sample indices across each polyphase branch match the golden reference model. Additionally, verification confirms that historical samples are only registered when the valid signal is asserted, synchronous reset takes priority over sample shifting, and data is forwarded to the MAC unit only when the valid signal is active.
+- **Parallel Delay-Line Module:** This module stores, maintains, and distributes the polyphase input samples to the MAC unit using shift registers to capture historical samples from previous clock cycles, combining them with incoming parallel samples on the current clock cycle to make every filter tap window available simultaneously. To verify functional behaviour, a standalone or top-level self-checking testbench drives the delay line through directed-random testing and ensures the output sample indices across each polyphase branch match the golden reference model. Additionally, verification confirms that historical samples are only registered when the valid signal is asserted, synchronous reset takes priority over sample shifting, and data forwarded to the MAC unit is qualified by the valid signal.
 
 - **Pre-Adder Module:** This module optimizes the downstream multiplier to a 49.79% reduction by exploiting the linear-phase symmetry relationship of the Type-I odd-length FIR filter by summing symmetric sample pairs before multiplication. The zero-padded position used for uniform `4 × 61` branch sizing in the parallel delay line is excluded here, preventing unnecessary hardware. Note that adding two `Q8.0` samples in the pre-adder introduces 1 bit of growth (`Q9.0`), which widens the subsequent multiplier output from the MATLAB reference `Q9.15` to `Q10.15` in RTL. To verify functional behaviour, a standalone or top-level self-checking testbench drives this module through directed-random testing to ensure only symmetric sample pairs are summed and no overflow occurs.
 
@@ -72,4 +77,4 @@ To ensure the input signal reaching the Multiply-Accumulate (MAC) Unit is as int
 
 - **Parallel Multiplier Module:** With the multipliers reduced, the decimator uses a direct-form FIR architecture to perform convolution of the pre-added input samples and the polyphase filter coefficients, producing **`16 × 122` (`Q10.15`) products per cycle**. To verify functional behaviour, a standalone or top-level self-checking testbench drives this module through directed and constrained-random testing, comparing the RTL products against independently computed 64-bit signed reference products using the original MATLAB-exported filter coefficients. This ensures correct coefficient selection, signed multiplication, numerical accuracy, and valid-signal propagation.
 
-- **Pipelined Accumulator Module:** This module utilizes 16 independent balanced binary adder trees (7 levels each) to sum the **`16 × 122` (`Q10.15`) products per cycle**. To reduce combinational propagation delay, the accumulator is pipelined across 4 register stages: the first 3 stages handle levels 1–6 (2 levels per register), and the 4th stage completes the final level to produce the decimated `Q11.15` output (followed by a saturation stage to prevent overflow). To verify functional behaviour, a standalone or top-level self-checking testbench uses directed and constrained-random testing to compare the RTL accumulator outputs against independent 64-bit signed reference sums, ensuring correct accumulation, sufficient intermediate bit-width growth from 25 to 32 bits, final output saturation to 26 bits, and correct pipeline latency and valid-signal propagation.
+- **Pipelined Accumulator Module:** This module utilizes 16 independent balanced binary adder trees (7 levels each) to sum the **`16 × 122` (`Q10.15`) products per cycle**. To reduce combinational propagation delay, the accumulator is pipelined across 4 register stages: the first 3 stages handle levels 1–6 (2 levels per register), and the 4th stage completes the final addition and applies saturation to produce the decimated `Q11.15` output. To verify functional behaviour, a standalone or top-level self-checking testbench uses directed and constrained-random testing to compare the RTL accumulator outputs against independent 64-bit signed reference sums, ensuring correct accumulation, sufficient intermediate bit-width growth from 25 to 32 bits, final output saturation to 26 bits, and correct pipeline latency and valid-signal propagation.
